@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sports Analytics</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+  body { background: linear-gradient(135deg, #e0f2fe, #f0fdf4); min-height: 100vh; }
+  .hero { background: linear-gradient(135deg, #0ea5e9, #22c55e); color: white; border-radius: 0 0 28px 28px; }
+  .card { border: 0; border-radius: 18px; box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+  .nav-pills .nav-link { border-radius: 20px; color: #0369a1; font-weight: 600; }
+  .nav-pills .nav-link.active { background: #0ea5e9; color: white; }
+  .concept { font-size: .8rem; }
+  .bar-h { height: 26px; }
+</style>
+</head>
+<body>
+
+<div class="hero text-center py-4 mb-4">
+  <h1 class="fw-bold">⚽ Sports Analytics Project</h1>
+  <span class="badge bg-light text-dark" id="info">loading...</span>
+</div>
+
+<div class="container pb-5">
+  <ul class="nav nav-pills justify-content-center gap-2 mb-4">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#t1">🏆 Dashboard</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#t2">⚔️ Head-to-Head</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#t3">📝 Audit Log</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#t4">📊 Team Groups</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#t5">🔮 Predict</button></li>
+  </ul>
+
+  <div class="tab-content">
+
+    <!-- 1 Dashboard -->
+    <div class="tab-pane fade show active" id="t1">
+      <div class="card p-4">
+        <h4>Top 10 Teams by Win %</h4>
+        <p class="text-muted concept">DBMS concepts: Materialized View + Window Function (RANK) + Index</p>
+        <div class="row">
+          <div class="col-md-6"><table class="table table-sm" id="topTable"></table></div>
+          <div class="col-md-6"><canvas id="topChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2 Head to Head -->
+    <div class="tab-pane fade" id="t2">
+      <div class="card p-4">
+        <h4>Head-to-Head</h4>
+        <p class="text-muted concept">DBMS concept: Stored Function head_to_head()</p>
+        <div class="row g-2 mb-3">
+          <div class="col-md-5"><select id="h1" class="form-select"></select></div>
+          <div class="col-md-5"><select id="h2" class="form-select"></select></div>
+          <div class="col-md-2 d-grid"><button class="btn btn-primary" onclick="runH2H()">Compare</button></div>
+        </div>
+        <div id="h2hOut"></div>
+      </div>
+    </div>
+
+    <!-- 3 Audit -->
+    <div class="tab-pane fade" id="t3">
+      <div class="card p-4">
+        <h4>Audit Log</h4>
+        <p class="text-muted concept">DBMS concept: Trigger (logs every score change) + Transaction</p>
+        <button class="btn btn-outline-primary btn-sm mb-3" onclick="loadAudit()">Refresh</button>
+        <table class="table table-sm" id="auditTable"></table>
+      </div>
+    </div>
+
+    <!-- 4 Clusters -->
+    <div class="tab-pane fade" id="t4">
+      <div class="card p-4">
+        <h4>Team Groups (K-Means, k=3)</h4>
+        <p class="text-muted concept">Data mining concept: Clustering on win %, goals and Elo (teams with 100+ matches)</p>
+        <table class="table table-sm mb-4" id="clusterSummary"></table>
+        <canvas id="clusterChart"></canvas>
+      </div>
+    </div>
+
+    <!-- 5 Predict -->
+    <div class="tab-pane fade" id="t5">
+      <div class="card p-4">
+        <h4>Predict a Match</h4>
+        <p class="text-muted concept">Data mining concept: Elo ratings + Random Forest classifier</p>
+        <div class="row g-2 mb-3">
+          <div class="col-md-4"><select id="p1" class="form-select"></select></div>
+          <div class="col-md-4"><select id="p2" class="form-select"></select></div>
+          <div class="col-md-2 d-flex align-items-center">
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="neutral"><label class="form-check-label" for="neutral">Neutral</label></div>
+          </div>
+          <div class="col-md-2 d-grid"><button class="btn btn-success" onclick="runPredict()">Predict</button></div>
+        </div>
+        <div id="predOut"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const get = async (url) => (await fetch(url)).json();
+const colors = { "Elite": "#22c55e", "Mid-tier": "#0ea5e9", "Weak": "#f97316" };
+
+function table(el, rows) {
+  if (!rows.length) { el.innerHTML = "<tr><td class='text-muted'>No rows yet</td></tr>"; return; }
+  const cols = Object.keys(rows[0]);
+  el.innerHTML = "<thead><tr>" + cols.map(c => "<th>" + c + "</th>").join("") + "</tr></thead><tbody>" +
+    rows.map(r => "<tr>" + cols.map(c => "<td>" + r[c] + "</td>").join("") + "</tr>").join("") + "</tbody>";
+}
+
+async function init() {
+  const info = await get("/api/info");
+  document.getElementById("info").textContent =
+    info.matches + " matches | " + info.teams + " teams | Random Forest accuracy: " + info.rf_accuracy;
+
+  const teams = await get("/api/teams");
+  ["h1", "h2", "p1", "p2"].forEach((id, i) => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = teams.map(t => "<option>" + t + "</option>").join("");
+    sel.value = teams.includes(i % 2 ? "Argentina" : "Brazil") ? (i % 2 ? "Argentina" : "Brazil") : teams[i % 2];
+  });
+
+  const top = await get("/api/top");
+  table(document.getElementById("topTable"), top);
+  new Chart(document.getElementById("topChart"), {
+    type: "bar",
+    data: { labels: top.map(r => r.team_name),
+            datasets: [{ label: "Win %", data: top.map(r => r.win_pct), backgroundColor: "#0ea5e9" }] },
+    options: { plugins: { legend: { display: false } } }
+  });
+
+  loadAudit();
+  loadClusters();
+}
+
+async function runH2H() {
+  const a = h1.value, b = h2.value;
+  const r = await get("/api/h2h?a=" + encodeURIComponent(a) + "&b=" + encodeURIComponent(b));
+  h2hOut.innerHTML =
+    "<div class='row text-center'>" +
+    "<div class='col'><h2>" + r.a_wins + "</h2><div>" + a + " wins</div></div>" +
+    "<div class='col'><h2>" + r.draws + "</h2><div>Draws</div></div>" +
+    "<div class='col'><h2>" + r.b_wins + "</h2><div>" + b + " wins</div></div></div>" +
+    "<p class='text-center text-muted mt-2'>Total matches: " + r.total_matches + "</p>";
+}
+
+async function loadAudit() {
+  table(document.getElementById("auditTable"), await get("/api/audit"));
+}
+
+async function loadClusters() {
+  const r = await get("/api/clusters");
+  table(document.getElementById("clusterSummary"), r.summary);
+  const groups = ["Elite", "Mid-tier", "Weak"];
+  new Chart(document.getElementById("clusterChart"), {
+    type: "scatter",
+    data: { datasets: groups.map(g => ({
+      label: g,
+      data: r.teams.filter(t => t.group === g).map(t => ({ x: t.elo, y: t.win_pct, team: t.team })),
+      backgroundColor: colors[g] })) },
+    options: {
+      plugins: { tooltip: { callbacks: { label: c => c.raw.team + " (Elo " + c.raw.x + ")" } } },
+      scales: { x: { title: { display: true, text: "Elo rating" } },
+                y: { title: { display: true, text: "Win percentage" } } }
+    }
+  });
+}
+
+async function runPredict() {
+  const a = p1.value, b = p2.value;
+  if (a === b) { predOut.innerHTML = "<div class='alert alert-warning'>Pick two different teams.</div>"; return; }
+  const r = await get("/api/predict?a=" + encodeURIComponent(a) + "&b=" + encodeURIComponent(b) +
+                      "&neutral=" + (neutral.checked ? 1 : 0));
+  const bar = (label, val, color) =>
+    "<div class='mb-2'><div class='d-flex justify-content-between'><span>" + label + "</span><b>" + val + "%</b></div>" +
+    "<div class='progress bar-h'><div class='progress-bar' style='width:" + val + "%;background:" + color + "'></div></div></div>";
+  predOut.innerHTML =
+    "<p class='text-muted'>Elo: " + a + " " + r.home_elo + " vs " + b + " " + r.away_elo + " (" + a + " is the home team)</p>" +
+    bar(a + " win", r.home_win, "#22c55e") + bar("Draw", r.draw, "#94a3b8") + bar(b + " win", r.away_win, "#f97316");
+}
+
+init();
+</script>
+</body>
+</html>
